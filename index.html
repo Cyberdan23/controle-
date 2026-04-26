@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finanças Black | Pro %</title>
+    <style>
+        :root {
+            --bg: #000000;
+            --card-bg: #121212;
+            --primary: #ffffff;
+            --income: #00ff88;
+            --expense: #ff4757;
+            --accent: #00a8ff;
+            --text-sub: #a0a0a0;
+            --border: #222222;
+        }
+
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: #fff; margin: 0; padding: 20px; }
+        .container { max-width: 600px; margin: auto; }
+
+        .main-card { background: var(--card-bg); padding: 30px; border-radius: 24px; border: 1px solid var(--border); text-align: center; margin-bottom: 25px; }
+        .main-card span { font-size: 12px; color: var(--text-sub); text-transform: uppercase; letter-spacing: 2px; }
+        .main-card h1 { font-size: 36px; margin: 15px 0; font-weight: 800; }
+
+        .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
+        .summary-item { background: var(--card-bg); padding: 18px; border-radius: 18px; border: 1px solid var(--border); text-align: center; }
+        
+        .form-card { background: var(--card-bg); padding: 20px; border-radius: 18px; border: 1px solid var(--border); margin-bottom: 25px; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 11px; color: var(--text-sub); margin-bottom: 6px; text-transform: uppercase; }
+        input, select { width: 100%; padding: 14px; background: #1a1a1a; border: 1px solid #333; border-radius: 12px; color: white; font-size: 15px; box-sizing: border-box; }
+        
+        /* Estilo da Seção de Porcentagem */
+        .perc-box { background: #1a1a1a; padding: 10px; border-radius: 12px; border: 1px dashed #444; margin-bottom: 15px; display: flex; align-items: center; gap: 10px; }
+        .perc-box input { width: 80px; text-align: center; border-color: var(--accent); }
+        .perc-box span { font-size: 12px; color: var(--accent); font-weight: bold; }
+
+        .btn-main { width: 100%; padding: 16px; border: none; border-radius: 12px; font-weight: 700; cursor: pointer; font-size: 15px; }
+        .btn-add { background: var(--accent); color: white; }
+        .btn-excel { background: transparent; color: var(--income); border: 1px solid var(--income); margin-top: 15px; }
+
+        .list-container { background: var(--card-bg); border-radius: 18px; border: 1px solid var(--border); overflow: hidden; margin-bottom: 20px; }
+        .transaction { display: flex; justify-content: space-between; align-items: center; padding: 18px; border-bottom: 1px solid var(--border); }
+        .val-in { color: var(--income); }
+        .val-out { color: var(--expense); }
+        .btn-delete { background: #333; color: #ff4757; border: none; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="main-card">
+        <span>Saldo Atual</span>
+        <h1 id="totalBalance">R$ 0,00</h1>
+    </div>
+
+    <div class="summary-grid">
+        <div class="summary-item"><small>Entradas</small><br><strong style="color:var(--income)" id="totalIn">R$ 0,00</strong></div>
+        <div class="summary-item"><small>Despesas</small><br><strong style="color:var(--expense)" id="totalOut">R$ 0,00</strong></div>
+    </div>
+
+    <div class="form-card">
+        <h2>Novo Lançamento</h2>
+        
+        <div class="input-group">
+            <label>Descrição</label>
+            <input type="text" id="desc" placeholder="Ex: Investimento, Reserva, Luz...">
+        </div>
+
+        <div class="perc-box">
+            <input type="number" id="percInput" placeholder="0" oninput="calcularPorcentagem()">
+            <span>% do Saldo Atual para o Valor</span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="input-group">
+                <label>Valor Final (R$)</label>
+                <input type="number" id="valor" step="0.01" placeholder="0,00">
+            </div>
+            <div class="input-group">
+                <label>Tipo</label>
+                <select id="tipo">
+                    <option value="receita">Entrada (+)</option>
+                    <option value="despesa" selected>Saída (-)</option>
+                </select>
+            </div>
+        </div>
+        
+        <button class="btn-main btn-add" onclick="adicionar()">Confirmar Lançamento</button>
+    </div>
+
+    <div class="list-container" id="lista"></div>
+    <button class="btn-main btn-excel" onclick="exportarExcel()">📊 Exportar Planilha</button>
+</div>
+
+<script>
+    let transacoes = JSON.parse(localStorage.getItem('financas_black_perc')) || [];
+    let saldoGlobal = 0;
+
+    function render() {
+        const lista = document.getElementById('lista');
+        lista.innerHTML = '';
+        let tin = 0, tout = 0;
+
+        transacoes.forEach((t, i) => {
+            const v = parseFloat(t.valor);
+            if(t.tipo === 'receita') tin += v; else tout += v;
+
+            const div = document.createElement('div');
+            div.className = 'transaction';
+            div.innerHTML = `
+                <div><strong>${t.desc}</strong><br><small style="color:#666">${t.data}</small></div>
+                <div style="display:flex; align-items:center; gap:15px">
+                    <b class="${t.tipo === 'receita' ? 'val-in' : 'val-out'}">${t.tipo === 'receita' ? '+' : '-'} R$ ${v.toFixed(2)}</b>
+                    <button class="btn-delete" onclick="remover(${i})">✕</button>
+                </div>
+            `;
+            lista.prepend(div);
+        });
+
+        saldoGlobal = tin - tout;
+        document.getElementById('totalBalance').innerText = `R$ ${saldoGlobal.toFixed(2)}`;
+        document.getElementById('totalIn').innerText = `R$ ${tin.toFixed(2)}`;
+        document.getElementById('totalOut').innerText = `R$ ${tout.toFixed(2)}`;
+        localStorage.setItem('financas_black_perc', JSON.stringify(transacoes));
+    }
+
+    function calcularPorcentagem() {
+        const perc = parseFloat(document.getElementById('percInput').value);
+        if(!isNaN(perc) && saldoGlobal > 0) {
+            const resultado = (saldoGlobal * (perc / 100)).toFixed(2);
+            document.getElementById('valor').value = resultado;
+        }
+    }
+
+    function adicionar() {
+        const desc = document.getElementById('desc').value;
+        const valor = document.getElementById('valor').value;
+        const tipo = document.getElementById('tipo').value;
+        if(!desc || !valor) return;
+
+        transacoes.push({ desc, valor, tipo, data: new Date().toLocaleDateString('pt-BR') });
+        document.getElementById('desc').value = '';
+        document.getElementById('valor').value = '';
+        document.getElementById('percInput').value = '';
+        render();
+    }
+
+    function remover(i) {
+        if(confirm("Excluir?")) { transacoes.splice(i, 1); render(); }
+    }
+
+    function exportarExcel() {
+        let csv = "\uFEFFData,Descricao,Tipo,Valor\n";
+        transacoes.forEach(t => { csv += `${t.data},${t.desc},${t.tipo},${t.valor}\n`; });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "Financas_Pro_Black.csv";
+        link.click();
+    }
+
+    render();
+</script>
+</body>
+</html>
